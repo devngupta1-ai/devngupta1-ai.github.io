@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NEET Admin</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+body{background:var(--bg);font-size:15px}h1{font-size:28px;margin-bottom:16px}.card{padding:18px}.tabs{display:flex;flex-wrap:wrap}.tab{padding:10px 16px;font-size:15px}
+#banner{background:#2d180f;color:var(--orange);text-align:center;padding:12px;font-size:14px}
+#banner:empty{display:none}
+.wrap{max-width:1080px;margin:auto;padding:24px}
+#main{max-width:900px;margin:20px auto 0}
+.tabs .tab{--b:#1c1c1c;--c:var(--orange);color:var(--text)}.tabs .tab.on{background:#24150c;color:var(--orange)}
+label{display:block;margin-bottom:12px;font-size:14px;color:var(--muted)}
+input,select,textarea{width:100%;background:#0f0f0f;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:11px;margin-top:6px}
+.act{display:inline-block;padding:10px 20px;border-radius:14px;background:#1c1c1c;border:1px solid var(--line);margin:10px 8px 0 0}
+.act.main{background:var(--orange);color:#fff;font-weight:700}.act.del{color:var(--red);border-color:#7a2a35}
+.pill{display:inline-block;padding:2px 14px;border:1px solid var(--orange);color:var(--orange);border-radius:30px;font-size:13px;font-weight:700;margin-bottom:10px}
+.pill.fixed{border-color:var(--green);color:var(--green)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.check{display:flex;gap:10px;align-items:flex-start;color:var(--text)}.check input{width:auto}
+.list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<div class="wrap"><h1>NEET Admin</h1><div id="tabs" class="tabs"></div><div id="main"><p class="muted">Loading…</p></div></div>
+<div id="toast" style="bottom:30px"></div>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

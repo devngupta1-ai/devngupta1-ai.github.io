@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Sirf aap (admin). Neeche apna UID paste karo.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'PASTE_YOUR_ADMIN_UID';
+    }
+
+    match /questions/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /notes/{id}     { allow read: if true; allow write: if isAdmin(); }
+    match /tests/{id}     { allow read: if true; allow write: if isAdmin(); }
+    match /tricks/{id}    { allow read: if true; allow write: if isAdmin(); }
+
+    // Students sirf report bhej sakte hain; padh/badal sirf admin sakta hai.
+    match /reports/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['questionId','questionText','reason','note','status','createdAt'])
+        && request.resource.data.questionId is string && request.resource.data.questionId.size() < 100
+        && request.resource.data.questionText is string && request.resource.data.questionText.size() <= 1000
+        && request.resource.data.reason in ['Wrong answer','Typo','Unclear question','Other']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
