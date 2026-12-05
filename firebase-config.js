@@ -1,16 +1,11 @@
-// Firebase Console > Project settings > Your apps > Web app se config copy karke yahan paste karo.
-// Jab tak "PASTE_HERE" likha hai, app DEMO MODE mein chalega.
 export const firebaseConfig = {
-  apiKey: "PASTE_HERE",
-  authDomain: "PASTE_HERE",
-  projectId: "PASTE_HERE",
-  storageBucket: "PASTE_HERE",
-  messagingSenderId: "PASTE_HERE",
-  appId: "PASTE_HERE"
+  apiKey: "AIzaSyAm1WEDcbPmqJCwr7PrK4GZfZZKVt8W2H8",
+  authDomain: "neet-cracker-7e7f1.firebaseapp.com",
+  projectId: "neet-cracker-7e7f1",
+  storageBucket: "neet-cracker-7e7f1.firebasestorage.app",
+  messagingSenderId: "507158065774",
+  appId: "1:507158065774:web:b103d02f0dac7c4d2dac7f"
 };
 
-// "Ad banner" wala khali box. Play Store par bhejne se pehle false kar do.
 export const SHOW_AD_PLACEHOLDER = true;
-
-// Help & Support aur Privacy Policy mein dikhne wala email
 export const SUPPORT_EMAIL = "devngupta1@gmail.com";
