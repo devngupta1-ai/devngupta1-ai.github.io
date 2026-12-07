@@ -12,7 +12,8 @@ let saved = load('saved', []), history_ = load('history', []), name = load('name
 let page = { name: 'home' }, quiz = null, tick, subject = 'Biology';
 const SECTIONS = ['practice', 'notes', 'tricks', 'pyqs'];
 
-const questions = () => Object.values(store.questions);
+// Test ke apne questions (testId) Practice, PYQs aur chapter counts mein nahi aate
+const questions = () => Object.values(store.questions).filter(q => !q.testId);
 const savedList = () => saved.map(id => store.questions[id]).filter(Boolean);
 const groupBy = (list, key) => list.reduce((o, x) => ((o[x[key]] ||= []).push(x), o), {});
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
@@ -91,7 +92,7 @@ const screens = {
   note: () => reader('notes', 'No notes for this chapter yet.'),
   trick: () => reader('tricks', 'No tricks for this chapter yet.'),
 
-  tests: () => head('Mock Tests') + (Object.values(store.tests).sort((a, b) => natural(a.name, b.name))
+  tests: () => head('Mock Tests') + (Object.values(store.tests).filter(t => t.published !== false && testQs(t).length).sort((a, b) => natural(a.name, b.name))
     .map((t, i) => row(i + 1, t.name, `${testQs(t).length} questions · ${t.minutes} min`, 'test', t.id, 'che')).join('') || none('No tests yet.')),
 
   saved: () => {
@@ -216,7 +217,13 @@ function render() {
 
 /* ---------- quiz ---------- */
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const testQs = t => t.questionIds.map(id => store.questions[id]).filter(Boolean);
+const testQs = t => {
+  const order = Object.keys(SUBJECTS);
+  const own = Object.values(store.questions).filter(q => q.testId === t.id)
+    .sort((a, b) => order.indexOf(a.subject) - order.indexOf(b.subject) || (a.seq || 0) - (b.seq || 0));
+  const old = (t.questionIds || []).map(id => store.questions[id]).filter(q => q && q.testId !== t.id);
+  return [...old, ...own];
+};
 
 function start(title, list, minutes) {
   if (!list.length) return toast('No questions here yet');
