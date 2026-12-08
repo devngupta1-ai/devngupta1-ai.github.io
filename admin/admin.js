@@ -90,7 +90,8 @@ function itemsHtml() {
 function browser() {
   const list = scopeItems();
   if (nav.mode === 'bulk') return bulkForm({ subject: nav.subject, chapter: nav.chapter || '', testId: tab === 'Tests' ? nav.testId : '', year: tab === 'PYQs' ? 'required' : tab === 'Tests' ? false : 'optional', cancel: true });
-  const add = `<div>${btn('+ Add ' + noun(), 'add', '', 'main')}${isQ() ? btn('Bulk add', 'bulkHere') : ''}</div>`;
+  const dups = nav.chapter && isQ() ? dupExtras().length : 0;
+  const add = `<div>${btn('+ Add ' + noun(), 'add', '', 'main')}${isQ() ? btn('Bulk add', 'bulkHere') : ''}${dups ? btn('Remove ' + plural(dups, 'duplicate'), 'dedupe', '', 'del') : ''}</div>`;
   if (!nav.chapter) return add + subjectTabs(list) + chapterList(list);
   const n = inChapter(list).length;
   return `${btn('‹ All chapters', 'chapters')}<h2 style="margin:14px 0 2px">${esc(nav.chapter)}</h2><p class="muted">${SUBJECTS[nav.subject].icon} ${nav.subject} · ${plural(n, noun())}</p>${add}
@@ -138,9 +139,101 @@ function textForm(col, label) {
   return `<div class="card"><b>${x.id ? 'Edit' : 'Add'} ${label.toLowerCase()}</b><div class="cols" style="margin-top:12px">${picker('k', x.subject, x.chapter)}<label>Title<input id="ktitle" value="${esc(x.title)}"></label></div>
     <label>${label} (# heading, - point, **bold**)<textarea id="kbody" rows="10">${esc(x.body)}</textarea></label>${btn('Save', 'saveText', col, 'main')}${btn('Cancel', 'cancel')}</div>`;
 }
+/* ---------- bulk parser, validation, duplicates ---------- */
+const norm = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const squash = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const keyOf = q => norm(q.q) + '|' + [0, 1, 2, 3].map(i => squash(q.options?.[i])).join('|');
+const optLine = line => {
+  const m = line.match(/^(?:option\s+)?\(([A-Da-d])\)\s*(.*)$/i) || line.match(/^(?:option\s+)?([A-Da-d])\s*[).:]\s*(.*)$/i);
+  return m ? ['ABCD'.indexOf(m[1].toUpperCase()), m[2].trim()] : null;
+};
+const ANS = /^(?:correct\s+(?:answer|option)|correct|ans(?:wer)?)\s*[:\-.=]?\s*(?:\(([A-Da-d1-4])\)|([A-Da-d1-4])(?:\)|[.:\-]|\s*$))/i;
+const EXP = /^(?:exp(?:lanation)?|solution)\s*[:\-.]\s*(.*)$/i;
+const QSTART = /^(?:Question|Q)\s*\.?\s*\d*\s*[:.)\-–]\s*(.*)$/i;
+const NUMSTART = /^(\d{1,3})\s*[.)]\s+(.*)$/;
+const letterIdx = c => /\d/.test(c) ? +c - 1 : 'ABCD'.indexOf(c.toUpperCase());
+
+function parseBulk(text) {
+  const out = []; let cur = null, last = 'q', gap = false, n = 0;
+  const start = (t, line) => { cur = { n: ++n, q: t, options: [], nopt: 0, answer: null, explanation: '', raw: [line] }; out.push(cur); last = 'q'; };
+  const complete = () => cur && cur.nopt >= 4 && cur.answer !== null;
+  const setOpt = (idx, t) => { cur.options[idx] = t; cur.nopt = idx + 1; last = idx; };
+  const okIdx = idx => idx >= 0 && (idx === cur.nopt || (cur.nopt > 0 && idx > cur.nopt));
+  for (const line of String(text).replace(/\r/g, '').split('\n')) {
+    const t = line.trim().replace(/\*\*/g, '').replace(/^[-•]\s+/, '');
+    if (!t) { gap = true; continue; }
+    const wasGap = gap; gap = false;
+    let m;
+    if (cur && (m = t.match(ANS))) { cur.answer = letterIdx(m[1] || m[2]); cur.raw.push(line); last = 'ans'; continue; }
+    if (cur && (m = t.match(EXP))) { cur.explanation = m[1]; cur.raw.push(line); last = 'exp'; continue; }
+    if ((m = t.match(QSTART))) { start(m[1], line); continue; }
+    const first = optLine(t);
+    if (first && cur && okIdx(first[0])) {
+      cur.raw.push(line);
+      if (first[0] === 0 && cur.nopt === 0) {
+        const parts = t.split(/\s+(?=\(?[B-Db-d]\)\s|[B-Db-d][.:]\s)/).map(optLine);
+        if (parts.length > 1 && parts.every((p, i) => p && p[0] === i)) { parts.forEach(p => setOpt(p[0], p[1])); continue; }
+      }
+      setOpt(first[0], first[1]); continue;
+    }
+    if ((m = t.match(NUMSTART)) && (!cur || cur.nopt >= 2 || cur.answer !== null)) { start(m[2], line); continue; }
+    if (!cur || (complete() && (wasGap || last === 'ans'))) { start(t, line); continue; }
+    cur.raw.push(line);
+    if (last === 'q') cur.q += (cur.q ? '\n' : '') + t;
+    else if (last === 'exp') cur.explanation += ' ' + t;
+    else if (typeof last === 'number') cur.options[last] += ' ' + t;
+    else cur.q += (cur.q ? '\n' : '') + t;
+  }
+  out.forEach(q => { q.q = q.q.trim(); for (let i = 0; i < 4; i++) q.options[i] = (q.options[i] || '').trim(); q.explanation = q.explanation.trim(); });
+  return out;
+}
+
+function problem(q) {
+  if (!q.q) return 'Question text is missing';
+  if (q.q.length < 5) return 'Question text is too short';
+  const miss = [0, 1, 2, 3].filter(i => !q.options[i]).map(i => 'ABCD'[i]);
+  if (miss.length) return `Option ${miss.join(', ')} missing`;
+  if (new Set(q.options.map(squash)).size < 4) return 'Two options are the same';
+  if (q.answer === null || q.answer < 0 || q.answer > 3) return 'Answer is missing. Add a line like ANS: B';
+  return '';
+}
+
+function analyse(text, testId) {
+  const parsed = parseBulk(text);
+  const known = new Map();
+  Object.values(store.questions).filter(q => testId ? q.testId === testId : !q.testId).forEach(q => { const k = keyOf(q); if (!known.has(k)) known.set(k, `${q.subject} · ${q.chapter || 'General'}`); });
+  const seen = new Map(), r = { total: parsed.length, valid: [], invalid: [], dups: [] };
+  for (const q of parsed) {
+    const why = problem(q);
+    if (why) { r.invalid.push({ ...q, why }); continue; }
+    const k = keyOf(q);
+    if (seen.has(k)) { r.dups.push({ ...q, why: `Same as #${seen.get(k)} in this paste` }); continue; }
+    if (known.has(k)) { r.dups.push({ ...q, why: `Already added (${known.get(k)})` }); continue; }
+    seen.set(k, q.n); r.valid.push(q);
+  }
+  return r;
+}
+
+function reportHtml(r, done) {
+  if (!r.total) return '<div class="sum bad">Nothing found. Paste your questions first.</div>';
+  const snip = q => esc((q.raw.join(' ') || q.q).slice(0, 130));
+  const row = (cls, q) => `<div class="pv ${cls}"><b>#${q.n}</b> · ${esc(q.why)}<div class="muted">${snip(q)}</div></div>`;
+  return `<div class="sum">${r.total} questions detected · <span class="okc">${r.valid.length} ${done ? 'added' : 'ready'}</span> · <span class="badc">${r.invalid.length} invalid</span> · <span class="dupc">${r.dups.length} duplicate${r.dups.length === 1 ? '' : 's'}</span></div>`
+    + r.invalid.map(q => row('bad', q)).join('') + r.dups.map(q => row('dup', q)).join('')
+    + (r.valid.length ? `<div class="muted" style="margin-top:14px">${done ? 'Added' : 'These will be uploaded'}:</div><div class="pvlist">${r.valid.map(q => `<div class="pv ok"><b>#${q.n}</b> ${esc(q.q)}${q.options.map((o, i) => `<div class="po ${i === q.answer ? 'right' : ''}">${'ABCD'[i]}) ${esc(o)}${i === q.answer ? ' ✓' : ''}</div>`).join('')}</div>`).join('')}</div>` : '');
+}
+
+// Same chapter mein ek hi question ki extra copies (pehli rakhi jaati hai)
+function dupExtras() {
+  const seen = new Set();
+  return inChapter(scopeItems()).sort(byOrder).filter(q => { const k = keyOf(q); if (seen.has(k)) return true; seen.add(k); return false; });
+}
+
 // o.year: 'optional' | 'required' | false (test ke questions mein year nahi hota)
 const bulkForm = o => `<div class="card"><b>Bulk add</b><div class="cols" style="margin-top:12px">${picker('b', o.subject, o.chapter)}${o.year === false ? '' : `<label>PYQ year ${o.year === 'required' ? '' : '(optional)'}<input id="byear" type="number"></label>`}</div>
-    <label>Paste questions (leave one blank line between questions)<textarea id="btext" rows="14" placeholder="Q: How many chromosomes does a human gamete have?&#10;A) 46&#10;B) 23&#10;C) 92&#10;D) 22&#10;ANS: B&#10;EXP: Gametes are haploid."></textarea></label>${btn('Check and add', 'bulk', o.testId || '', 'main')}${o.cancel ? btn('Cancel', 'cancel') : ''}<div id="berr" style="color:var(--red);margin-top:12px;white-space:pre-wrap"></div></div>`;
+    <label>Paste questions<textarea id="btext" rows="14" placeholder="Q: How many chromosomes does a human gamete have?&#10;A) 46&#10;B) 23&#10;C) 92&#10;D) 22&#10;ANS: B&#10;EXP: Gametes are haploid."></textarea></label>
+    <p class="muted" style="margin:0 0 4px">Format: Q: ... then A) B) C) D) ... then ANS: B (optional EXP: ...). A blank line between questions helps but is not required.</p>
+    ${btn('Preview', 'bulkPreview', o.testId || '')}${btn('Upload valid questions', 'bulk', o.testId || '', 'main')}${o.cancel ? btn('Cancel', 'cancel') : ''}<div id="bprev"></div></div>`;
 
 const views = {
   Reports: () => reports.map(r => `<div class="card"><span class="pill ${r.status === 'fixed' ? 'fixed' : ''}">${r.status === 'fixed' ? 'Fixed' : 'Open'}</span><br><b>${esc(r.questionText)}</b>
@@ -189,32 +282,27 @@ const actions = {
     render(); toast('Saved');
   },
   async delQ(id) { if (await ask('Delete this question?')) { await write('questions', [{ id, deleted: true }]); render(); } },
+  bulkPreview(testId) { $('#bprev').innerHTML = reportHtml(analyse($('#btext').value, testId || '')); },
   async bulk(testId) {
-    const chapter = val('bchapter'), subject = val('bsubject'), items = [], errors = [];
+    const chapter = val('bchapter'), subject = val('bsubject');
     const yearEl = $('#byear'), year = yearEl ? +yearEl.value || null : null;
     if (!chapter) return toast('Select a chapter');
     if (tab === 'PYQs' && !year) return toast('Enter the PYQ year');
+    const r = analyse($('#btext').value, testId || '');
+    if (!r.total) return $('#bprev').innerHTML = reportHtml(r);
     const base = Date.now() * 1000;
-    val('btext').replace(/\r/g, '').split(/\n\s*\n/).filter(b => b.trim()).forEach((block, n) => {
-      const q = { q: '', options: [], explanation: '' }; let last = 'q', answer;
-      for (const line of block.split('\n').map(l => l.trim()).filter(Boolean)) {
-        let m;
-        if ((m = line.match(/^Q\s*\d*\s*[:.)]\s*(.*)/i))) { q.q = m[1]; last = 'q'; }
-        else if ((m = line.match(/^\(?([A-D])[).]\s*(.*)/i))) { last = 'ABCD'.indexOf(m[1].toUpperCase()); q.options[last] = m[2]; }
-        else if ((m = line.match(/^ANS(?:WER)?\s*[:\-]\s*\(?([A-D])\)?\s*$/i))) answer = 'ABCD'.indexOf(m[1].toUpperCase());
-        else if ((m = line.match(/^EXP(?:LANATION)?\s*[:\-]\s*(.*)/i))) { q.explanation = m[1]; last = 'explanation'; }
-        else if (typeof last === 'number') q.options[last] += ' ' + line;
-        else q[last] += (q[last] ? '\n' : '') + line;
-      }
-      if (!q.q || [0, 1, 2, 3].some(i => !q.options[i]) || answer === undefined) errors.push(`Question ${n + 1} has a format error: ${block.slice(0, 60)}`);
-      else items.push({ id: newId('questions'), subject, chapter, year, answer, seq: base + items.length, ...(testId ? { testId } : {}), ...q });
-    });
-    if (errors.length || !items.length) return $('#berr').textContent = errors.join('\n') || 'Paste questions first';
-    if (!await ask(`Add ${items.length} questions?`)) return;
-    await write('questions', items);
-    toast(items.length + ' questions added');
-    if (tab === 'Bulk add') { $('#btext').value = ''; $('#berr').textContent = ''; }
-    else { nav.mode = null; nav.subject = subject; nav.chapter = chapter; nav.search = ''; nav.limit = 50; render(); }
+    if (r.valid.length) await write('questions', r.valid.map((q, i) => ({ id: newId('questions'), subject, chapter, year, answer: q.answer, q: q.q, options: q.options, explanation: q.explanation, seq: base + i, ...(testId ? { testId } : {}) })));
+    toast(`${r.valid.length} added · ${r.invalid.length + r.dups.length} skipped`);
+    if (r.invalid.length || tab === 'Bulk add') {
+      $('#btext').value = r.invalid.map(q => q.raw.join('\n')).join('\n\n');
+      $('#bprev').innerHTML = reportHtml(r, true);
+    } else { nav.mode = null; nav.subject = subject; nav.chapter = chapter; nav.search = ''; nav.limit = 50; render(); scrollTo(0, 0); }
+  },
+  async dedupe() {
+    const extra = dupExtras();
+    if (!extra.length || !await ask(`Delete ${plural(extra.length, 'duplicate question')}? The first copy of each stays.`)) return;
+    await write('questions', extra.map(q => ({ id: q.id, deleted: true })));
+    render(); toast(plural(extra.length, 'duplicate') + ' removed');
   },
   async saveTest() {
     const t = { id: newId('tests'), name: val('tname'), minutes: Math.round(+val('tmin')), published: false };
