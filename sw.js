@@ -1,5 +1,5 @@
 // Offline support: pehle internet se, na mile to saved copy
-const CACHE = 'neet-cracker-v3';
+const CACHE = 'neet-cracker-v4';
 const SDK = 'https://www.gstatic.com/firebasejs/13.1.0/';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'syllabus.js', 'demo-data.js', 'firebase-config.js', 'manifest.json', 'icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

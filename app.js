@@ -115,6 +115,7 @@ const screens = {
   profile: () => {
     const done = history_.reduce((s, h) => s + h.correct + h.wrong, 0);
     return `<h1>Profile</h1><button class="who" data-act="editName"><span>🎓</span><div><b>${esc(name)} <small>✎</small></b><span class="muted">${done} questions attempted</span></div></button>
+      <button class="menu" data-act="sound"><i>${soundOn ? '🔊' : '🔇'}</i><b>Sound effects</b><span class="muted">${soundOn ? 'On' : 'Off'}</span></button>
       ${[['privacy', '🔒', 'Privacy Policy'], ['help', '💬', 'Help & Support'], ['about', 'ℹ️', 'About']].map(([id, i, t]) => `<button class="menu" data-act="open" data-id="${id}"><i>${i}</i><b>${t}</b><span class="muted">›</span></button>`).join('')}`;
   },
 
@@ -144,14 +145,15 @@ const screens = {
 
   quiz: () => {
     const x = quiz.list[quiz.i], s = SUBJECTS[x.subject], picked = quiz.ans[quiz.i];
-    const reveal = !quiz.test && picked != null;
+    const reveal = !quiz.test && picked != null, dir = quiz.dir || 0;
+    quiz.dir = 0;
     return `<div class="qhead"><button data-act="back">✕</button><div><b>${quiz.i + 1}/${quiz.list.length}</b><br><span class="timer" id="timer"></span></div><button data-act="bookmark" aria-label="Save">${saved.includes(x.id) ? '🔖' : '🏷️'}</button></div>
       <div class="progress"><div style="width:${(quiz.i + 1) * 100 / quiz.list.length}%"></div></div>
-      <span class="tag ${s.cls}">${esc(x.subject)}</span>
+      <div class="slide ${dir > 0 ? 'fromR' : dir < 0 ? 'fromL' : ''}" id="slide"><span class="tag ${s.cls}">${esc(x.subject)}</span>
       <div class="card"><div class="muted">${esc(x.chapter)}${x.year ? ' · NEET ' + esc(x.year) : ''}</div><div class="qtext">${esc(x.q)}</div></div>
       ${x.options.map((o, k) => option(o, k, reveal ? (k === x.answer ? 'ok' : k === picked ? 'no' : '') : k === picked ? 'sel' : '')).join('')}
       ${reveal && x.explanation ? `<div class="card">💡 ${esc(x.explanation)}</div>` : ''}
-      <button class="report" data-act="report">⚠️ Report Question</button>`;
+      <button class="report" data-act="report">⚠️ Report Question</button></div>`;
   },
 
   result: () => {
@@ -201,7 +203,8 @@ const option = (text, k, cls, fixed) => `<${fixed ? 'div' : 'button data-act="pi
 function render() {
   if (page.subject) subject = page.subject;
   view.innerHTML = screens[page.name]();
-  background(page.name === 'home');
+  background(sceneFor());
+  view.style.touchAction = page.name === 'quiz' ? 'pan-y' : '';
   const ad = SHOW_AD_PLACEHOLDER ? '<div class="ad">Ad banner · 320×50</div>' : '';
   if (page.name === 'quiz') {
     const last = quiz.i === quiz.list.length - 1;
@@ -214,6 +217,52 @@ function render() {
       .map(([id, i, t]) => `<button class="${id === tab ? 'on' : ''}" data-act="tab" data-id="${id}"><i>${i}</i>${t}</button>`).join('') + '</nav>';
   }
 }
+
+/* ---------- sound effects (Web Audio, koi file nahi chahiye) ---------- */
+let soundOn = load('sound', true), audio;
+function beep(kind) {
+  if (!soundOn) return;
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime;
+    const tone = (f, at, dur, type, vol) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + at + .015);
+      g.gain.exponentialRampToValueAtTime(.0001, t0 + at + dur);
+      o.connect(g).connect(audio.destination); o.start(t0 + at); o.stop(t0 + at + dur + .03);
+    };
+    if (kind === 'ok') { tone(880, 0, .16, 'sine', .22); tone(1319, .08, .34, 'sine', .2); }
+    else if (kind === 'no') { tone(220, 0, .15, 'square', .06); tone(165, .12, .3, 'square', .06); }
+    else tone(640, 0, .05, 'sine', .05);
+  } catch {}
+}
+actions.sound = () => { soundOn = !soundOn; save('sound', soundOn); if (soundOn) beep('ok'); render(); };
+
+/* ---------- quiz: left/right swipe se next / previous ---------- */
+let drag = null;
+const canSwipe = () => page.name === 'quiz' && quiz && !quiz.done && !sheetBox.innerHTML && !document.querySelector('.ask');
+const settle = el => { if (el) { el.style.transition = 'transform .2s, opacity .2s'; el.style.transform = ''; el.style.opacity = ''; } };
+view.addEventListener('touchstart', e => {
+  drag = canSwipe() && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null;
+}, { passive: true });
+view.addEventListener('touchmove', e => {
+  if (!drag) return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.on) { if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) drag.on = true; else return; }
+  const el = $('#slide');
+  if (el) { el.style.transition = 'none'; el.style.transform = `translateX(${dx * .45}px)`; el.style.opacity = 1 - Math.min(Math.abs(dx) / 450, .4); }
+}, { passive: true });
+view.addEventListener('touchend', e => {
+  const d = drag; drag = null;
+  if (!d || !d.on || !quiz) return;
+  const dx = e.changedTouches[0].clientX - d.x, dir = dx < -70 ? 1 : dx > 70 ? -1 : 0, to = quiz.i + dir;
+  if (dir && to >= 0 && to < quiz.list.length) actions.move(dir); else settle($('#slide'));
+}, { passive: true });
+view.addEventListener('touchcancel', () => { if (drag?.on) settle($('#slide')); drag = null; }, { passive: true });
+document.addEventListener('keydown', e => { if (canSwipe() && !/INPUT|TEXTAREA/.test(e.target.tagName) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) actions.move(e.key === 'ArrowRight' ? 1 : -1); });
 
 /* ---------- quiz ---------- */
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -280,11 +329,17 @@ actions.practiseSaved = () => start('Saved MCQs', shuffle(savedList()));
 actions.pick = k => {
   if (!quiz.test && quiz.ans[quiz.i] != null) return;
   quiz.ans[quiz.i] = quiz.test && quiz.ans[quiz.i] === +k ? null : +k;
+  // Practice mein sahi/galat ki awaaz. Test mein answer nahi batate, sirf halka tick.
+  beep(quiz.test ? 'tap' : +k === quiz.list[quiz.i].answer ? 'ok' : 'no');
   render();
 };
-actions.move = d => { quiz.i += +d; render(); scrollTo(0, 0); };
+actions.move = d => {
+  const to = quiz.i + +d;
+  if (to < 0 || to >= quiz.list.length) return;
+  quiz.dir = +d; quiz.i = to; render(); scrollTo(0, 0);
+};
 actions.palette = () => openSheet(`<h3>Question Palette</h3><div class="palette">${quiz.list.map((_, i) => `<button class="${quiz.ans[i] != null ? 'done' : ''} ${i === quiz.i ? 'cur' : ''}" data-act="jump" data-id="${i}">${i + 1}</button>`).join('')}</div><button class="btn" data-act="submit">Submit</button>`);
-actions.jump = i => { quiz.i = +i; closeSheet(); render(); };
+actions.jump = i => { quiz.dir = Math.sign(+i - quiz.i); quiz.i = +i; closeSheet(); render(); };
 actions.submit = async () => {
   const left = quiz.list.filter((_, i) => quiz.ans[i] == null).length;
   if (!left || await ask(`${left} ${left === 1 ? 'question is' : 'questions are'} unanswered. Submit anyway?`) && quiz && !quiz.done) finish();
@@ -318,31 +373,125 @@ actions.reset = async () => {
   go({ name: 'home' });
 };
 
-/* ---------- home ka halka background animation ---------- */
+/* ---------- halka background animation (har section ka apna scene) ---------- */
+// Sab bahut low-intensity: bas ehsaas ho ki peeche kuch chal raha hai
 const sky = document.createElement('canvas');
 sky.id = 'sky'; sky.setAttribute('aria-hidden', 'true'); document.body.prepend(sky);
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const PAL = [[31, 220, 152], [28, 196, 240], [139, 108, 255], [245, 200, 80]];
 const dots = Array.from({ length: 28 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - .5) * .00025, vy: (Math.random() - .5) * .00025 }));
-let frame = 0, active = false;
+const motes = Array.from({ length: 16 }, () => ({ x: Math.random(), y: Math.random(), s: .00003 + Math.random() * .00004, r: 1 + Math.random() * 1.6, p: Math.random() * 6 }));
+const GOLD = [[.16, .12, .21, 'burst', 1], [.84, .17, .17, 'rose', -1], [.5, .34, .2, 'ring', 1], [.12, .54, .16, 'rose', 1], [.86, .52, .2, 'burst', -1], [.45, .74, .22, 'ring', -1], [.88, .88, .17, 'burst', 1], [.12, .9, .18, 'rose', -1]];
+
+const scenes = {
+  // Home: jude hue dots
+  home(c, w, h, t) {
+    dots.forEach((d, i) => {
+      d.x = (d.x + d.vx + 1) % 1; d.y = (d.y + d.vy + 1) % 1;
+      for (const e of dots.slice(i + 1)) {
+        const dist = Math.hypot((d.x - e.x) * w, (d.y - e.y) * h);
+        if (dist < 110) { c.strokeStyle = `rgba(28,196,240,${.16 * (1 - dist / 110)})`; c.beginPath(); c.moveTo(d.x * w, d.y * h); c.lineTo(e.x * w, e.y * h); c.stroke(); }
+      }
+      c.fillStyle = `rgba(${i % 3 ? '28,196,240' : '255,106,34'},${.28 + .15 * Math.sin(t / 1400 + i)})`;
+      c.beginPath(); c.arc(d.x * w, d.y * h, 1.4, 0, 7); c.fill();
+    });
+  },
+  // Biology: DNA helix
+  dna(c, w, h, t) {
+    const rows = Math.ceil(h / 26), cx = w / 2, A = w * .42;
+    c.lineWidth = 1;
+    for (let i = 0; i < rows; i++) {
+      const y = (i + .5) * h / rows, s = Math.sin(t / 2800 + i * .32), x1 = cx + A * s, x2 = cx - A * s;
+      c.strokeStyle = rgba(PAL[2], .17); c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
+      c.fillStyle = rgba(PAL[0], .38); c.beginPath(); c.arc(x1, y, 2.6, 0, 7); c.fill();
+      c.fillStyle = rgba([255, 77, 94], .34); c.beginPath(); c.arc(x2, y, 2.6, 0, 7); c.fill();
+    }
+  },
+  // Physics: behti hui wave lines
+  wave(c, w, h, t) {
+    c.lineWidth = 1;
+    for (let j = 0; j < 22; j++) {
+      const u = j / 21;
+      c.strokeStyle = rgba(PAL[j % 4], .22); c.beginPath();
+      for (let x = 0; x <= w + 14; x += 14) {
+        const y = h * (.12 + .76 * u) + 34 * Math.sin(x / 95 + t / 2400 + u * 2.4) + 22 * Math.sin(x / 170 - t / 3100 + u * 1.3) * (1 - u * .5);
+        x ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      c.stroke();
+    }
+  },
+  // Chemistry: ghoomte hue dotted rings (orbits)
+  rings(c, w, h, t) {
+    const cx = w / 2, cy = h * .42;
+    for (let k = 0; k < 13; k++) {
+      const r = 24 + k * 30, n = Math.round(r / 3.2), rot = t / 9000 * (k % 2 ? -1 : 1) * (1 - k * .04);
+      c.fillStyle = rgba(PAL[k % 4], .33);
+      for (let i = 0; i < n; i++) {
+        if (k % 3 === 1 && i % 7 > 4) continue;
+        const a = rot + i * 6.2832 / n;
+        c.fillRect(cx + r * Math.cos(a) - 1, cy + r * Math.sin(a) - 1, 2, 2);
+      }
+    }
+  },
+  // Tricks / Mock Tests: golden dot patterns
+  gold(c, w, h, t) {
+    const m = Math.min(w, h * .9);
+    c.fillStyle = 'rgba(214,176,92,.3)';
+    for (const [fx, fy, rf, type, dir] of GOLD) {
+      const cx = fx * w, cy = fy * h, R = rf * m * 1.5, rot = t / 14000 * dir;
+      if (type === 'burst') for (let ray = 0; ray < 26; ray++) for (let j = 0; j < 7; j++) {
+        const a = rot + ray * 6.2832 / 26, r = R * (.25 + .75 * j / 6);
+        c.fillRect(cx + r * Math.cos(a), cy + r * Math.sin(a), 1.2 + j * .25, 1.2 + j * .25);
+      } else if (type === 'ring') for (const [rr, n] of [[.4, 16], [.7, 30], [1, 44]]) for (let i = 0; i < n; i++) {
+        const a = rot * (rr + .3) + i * 6.2832 / n;
+        c.fillRect(cx + R * rr * Math.cos(a), cy + R * rr * Math.sin(a), 1.6, 1.6);
+      } else for (let i = 0; i < 150; i++) {
+        const th = i * 6.2832 / 150, r = R * Math.cos(3 * th), a = th + rot;
+        c.fillRect(cx + r * Math.cos(a), cy + r * Math.sin(a), 1.3, 1.3);
+      }
+    }
+  },
+  // Quiz: bahut halka cosy glow, taaki dhyan sawal par rahe
+  quiz(c, w, h, t) {
+    [[.2, .25, PAL[1], .07, 0], [.82, .55, [255, 106, 34], .055, 2], [.4, .92, PAL[2], .055, 4]].forEach(([x, y, col, a, ph]) => {
+      const px = (x + .06 * Math.sin(t / 7000 + ph)) * w, py = (y + .05 * Math.cos(t / 8000 + ph)) * h;
+      const g = c.createRadialGradient(px, py, 0, px, py, Math.max(w, h) * .5);
+      g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    });
+    motes.forEach(m => {
+      m.y = (m.y - m.s * 16 + 1) % 1;
+      c.fillStyle = `rgba(255,255,255,${.07 + .05 * Math.sin(t / 1800 + m.p)})`;
+      c.beginPath(); c.arc((m.x + .02 * Math.sin(t / 5000 + m.p)) * w, m.y * h, m.r, 0, 7); c.fill();
+    });
+  }
+};
+const sceneFor = () => {
+  const n = page.name;
+  if (n === 'home' || n === 'quiz') return n;
+  if (n === 'tricks' || n === 'trick' || n === 'tests') return 'gold';
+  if (['practice', 'notes', 'note', 'pyqs'].includes(n)) return { Biology: 'dna', Physics: 'wave', Chemistry: 'rings' }[page.subject || subject] || '';
+  return '';
+};
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frame = 0, scene = '', lastDraw = 0;
 function draw(time) {
   const w = innerWidth, h = innerHeight, c = sky.getContext('2d');
   if (sky.width !== w || sky.height !== h) { sky.width = w; sky.height = h; }
   c.clearRect(0, 0, w, h);
-  dots.forEach((d, i) => {
-    d.x = (d.x + d.vx + 1) % 1; d.y = (d.y + d.vy + 1) % 1;
-    for (const e of dots.slice(i + 1)) {
-      const dist = Math.hypot((d.x - e.x) * w, (d.y - e.y) * h);
-      if (dist < 110) { c.strokeStyle = `rgba(28,196,240,${.16 * (1 - dist / 110)})`; c.beginPath(); c.moveTo(d.x * w, d.y * h); c.lineTo(e.x * w, e.y * h); c.stroke(); }
-    }
-    c.fillStyle = `rgba(${i % 3 ? '28,196,240' : '255,106,34'},${.28 + .15 * Math.sin(time / 1400 + i)})`;
-    c.beginPath(); c.arc(d.x * w, d.y * h, 1.4, 0, 7); c.fill();
-  });
-  if (active && !matchMedia('(prefers-reduced-motion: reduce)').matches) frame = requestAnimationFrame(draw);
+  scenes[scene](c, w, h, time);
 }
-function background(on) {
-  sky.hidden = !on;
-  if (on === active) return;
-  active = on; cancelAnimationFrame(frame);
-  if (on) frame = requestAnimationFrame(draw);
+function loop(time) {
+  frame = requestAnimationFrame(loop);
+  if (time - lastDraw > 32) { lastDraw = time; draw(time); }
+}
+function background(name) {
+  if (name === scene) return;
+  scene = name; cancelAnimationFrame(frame); sky.style.opacity = 0;
+  sky.hidden = !name;
+  if (!name) return;
+  if (still()) draw(0); else frame = requestAnimationFrame(loop);
+  requestAnimationFrame(() => requestAnimationFrame(() => sky.style.opacity = 1));
 }
 
 async function refresh(manual) {
