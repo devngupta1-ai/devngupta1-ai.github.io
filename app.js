@@ -398,13 +398,13 @@ const scenes = {
   },
   // Biology: DNA helix
   dna(c, w, h, t) {
-    const rows = Math.ceil(h / 26), cx = w / 2, A = w * .42;
+    const rows = Math.ceil(h / (26 * S)), cx = w / 2, A = w * .42, r = Math.max(1.6, 2.6 * S);
     c.lineWidth = 1;
     for (let i = 0; i < rows; i++) {
       const y = (i + .5) * h / rows, s = Math.sin(t / 2800 + i * .32), x1 = cx + A * s, x2 = cx - A * s;
       c.strokeStyle = rgba(PAL[2], .17); c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
-      c.fillStyle = rgba(PAL[0], .38); c.beginPath(); c.arc(x1, y, 2.6, 0, 7); c.fill();
-      c.fillStyle = rgba([255, 77, 94], .34); c.beginPath(); c.arc(x2, y, 2.6, 0, 7); c.fill();
+      c.fillStyle = rgba(PAL[0], .38); c.beginPath(); c.arc(x1, y, r, 0, 7); c.fill();
+      c.fillStyle = rgba([255, 77, 94], .34); c.beginPath(); c.arc(x2, y, r, 0, 7); c.fill();
     }
   },
   // Physics: behti hui wave lines
@@ -414,7 +414,7 @@ const scenes = {
       const u = j / 21;
       c.strokeStyle = rgba(PAL[j % 4], .22); c.beginPath();
       for (let x = 0; x <= w + 14; x += 14) {
-        const y = h * (.12 + .76 * u) + 34 * Math.sin(x / 95 + t / 2400 + u * 2.4) + 22 * Math.sin(x / 170 - t / 3100 + u * 1.3) * (1 - u * .5);
+        const y = h * (.12 + .76 * u) + 34 * S * Math.sin(x / (95 * S) + t / 2400 + u * 2.4) + 22 * S * Math.sin(x / (170 * S) - t / 3100 + u * 1.3) * (1 - u * .5);
         x ? c.lineTo(x, y) : c.moveTo(x, y);
       }
       c.stroke();
@@ -424,12 +424,12 @@ const scenes = {
   rings(c, w, h, t) {
     const cx = w / 2, cy = h * .42;
     for (let k = 0; k < 13; k++) {
-      const r = 24 + k * 30, n = Math.round(r / 3.2), rot = t / 9000 * (k % 2 ? -1 : 1) * (1 - k * .04);
+      const r = (24 + k * 30) * S, n = Math.round(r / (3.2 * S)), rot = t / 9000 * (k % 2 ? -1 : 1) * (1 - k * .04);
       c.fillStyle = rgba(PAL[k % 4], .33);
       for (let i = 0; i < n; i++) {
         if (k % 3 === 1 && i % 7 > 4) continue;
         const a = rot + i * 6.2832 / n;
-        c.fillRect(cx + r * Math.cos(a) - 1, cy + r * Math.sin(a) - 1, 2, 2);
+        c.fillRect(cx + r * Math.cos(a), cy + r * Math.sin(a), Math.max(1.5, 2 * S), Math.max(1.5, 2 * S));
       }
     }
   },
@@ -475,8 +475,10 @@ const sceneFor = () => {
 };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let frame = 0, scene = '', lastDraw = 0;
+let S = 1; // screen ke hisaab se size: phone ~0.5, desktop ~1.2
 function draw(time) {
   const w = innerWidth, h = innerHeight, c = sky.getContext('2d');
+  S = Math.max(.5, Math.min(1.2, Math.min(w, h) / 800));
   if (sky.width !== w || sky.height !== h) { sky.width = w; sky.height = h; }
   c.clearRect(0, 0, w, h);
   scenes[scene](c, w, h, time);
