@@ -150,7 +150,7 @@ const screens = {
     return `<div class="qhead"><button data-act="back">✕</button><div><b>${quiz.i + 1}/${quiz.list.length}</b><br><span class="timer" id="timer"></span></div><button data-act="bookmark" aria-label="Save">${saved.includes(x.id) ? '🔖' : '🏷️'}</button></div>
       <div class="progress"><div style="width:${(quiz.i + 1) * 100 / quiz.list.length}%"></div></div>
       <div class="slide ${dir > 0 ? 'fromR' : dir < 0 ? 'fromL' : ''}" id="slide"><span class="tag ${s.cls}">${esc(x.subject)}</span>
-      <div class="card"><div class="muted">${esc(x.chapter)}${x.year ? ' · NEET ' + esc(x.year) : ''}</div><div class="qtext">${esc(x.q)}</div></div>
+      <div class="card"><div class="muted">${esc(x.chapter || 'Mock test')}${x.year ? ' · NEET ' + esc(x.year) : ''}</div><div class="qtext">${esc(x.q)}</div></div>
       ${x.options.map((o, k) => option(o, k, reveal ? (k === x.answer ? 'ok' : k === picked ? 'no' : '') : k === picked ? 'sel' : '')).join('')}
       ${reveal && x.explanation ? `<div class="card">💡 ${esc(x.explanation)}</div>` : ''}
       <button class="report" data-act="report">⚠️ Report Question</button></div>`;
