@@ -21,7 +21,7 @@ const chapterOpts = (subject = 'Biology', sel = '') => {
   if (sel && !known.includes(sel)) groups.push(['Other', [sel]]);
   return '<option value="">Select chapter</option>' + groups.map(([g, list]) => `<optgroup label="${g}">${opts(list.map(c => [c, c]), sel)}</optgroup>`).join('');
 };
-const picker = (p, subject = 'Biology', chapter = '') => `<label>Subject<select id="${p}subject" data-chapters="${p}chapter">${subjectOpts(subject)}</select></label><label>Chapter<select id="${p}chapter">${chapterOpts(subject, chapter)}</select></label>`;
+const picker = (p, subject = 'Biology', chapter = '', noChapter = false) => noChapter ? `<label>Subject<select id="${p}subject">${subjectOpts(subject)}</select></label>` : `<label>Subject<select id="${p}subject" data-chapters="${p}chapter">${subjectOpts(subject)}</select></label><label>Chapter<select id="${p}chapter">${chapterOpts(subject, chapter)}</select></label>`;
 const newId = col => DEMO ? 'demo' + Math.random().toString(36).slice(2) : fb.f.doc(fb.f.collection(fb.db, col)).id;
 
 /* ---------- save / delete ---------- */
@@ -59,7 +59,7 @@ function scopeItems() {
   const practice = all.filter(q => !q.testId);
   return tab === 'PYQs' ? practice.filter(q => q.year) : practice;
 }
-const inChapter = list => list.filter(x => x.subject === nav.subject && (x.chapter || 'General') === nav.chapter);
+const inChapter = list => list.filter(x => x.subject === nav.subject && (tab === 'Tests' || (x.chapter || 'General') === nav.chapter));
 const byOrder = (a, b) => (tab === 'PYQs' ? (b.year || 0) - (a.year || 0) : 0) || (a.seq || 0) - (b.seq || 0) || String(a.title || '').localeCompare(String(b.title || ''));
 
 const subjectTabs = list => `<div class="stabs">${Object.entries(SUBJECTS).map(([s, v]) =>
@@ -89,9 +89,10 @@ function itemsHtml() {
 
 function browser() {
   const list = scopeItems();
-  if (nav.mode === 'bulk') return bulkForm({ subject: nav.subject, chapter: nav.chapter || '', testId: tab === 'Tests' ? nav.testId : '', year: tab === 'PYQs' ? 'required' : tab === 'Tests' ? false : 'optional', cancel: true });
-  const dups = nav.chapter && isQ() ? dupExtras().length : 0;
+  if (nav.mode === 'bulk') return bulkForm({ subject: nav.subject, chapter: nav.chapter || '', testId: tab === 'Tests' ? nav.testId : '', year: tab === 'PYQs' ? 'required' : tab === 'Tests' ? false : 'optional', cancel: true, noChapter: tab === 'Tests' });
+  const dups = (nav.chapter || tab === 'Tests') && isQ() ? dupExtras().length : 0;
   const add = `<div>${btn('+ Add ' + noun(), 'add', '', 'main')}${isQ() ? btn('Bulk add', 'bulkHere') : ''}${dups ? btn('Remove ' + plural(dups, 'duplicate'), 'dedupe', '', 'del') : ''}</div>`;
+  if (tab === 'Tests') return add + subjectTabs(list) + `<input id="csearch" type="text" placeholder="Search in this test" value="${esc(nav.search)}" style="margin-top:14px"><div id="items">${itemsHtml()}</div>`;
   if (!nav.chapter) return add + subjectTabs(list) + chapterList(list);
   const n = inChapter(list).length;
   return `${btn('‹ All chapters', 'chapters')}<h2 style="margin:14px 0 2px">${esc(nav.chapter)}</h2><p class="muted">${SUBJECTS[nav.subject].icon} ${nav.subject} · ${plural(n, noun())}</p>${add}
@@ -126,7 +127,7 @@ function testDetail(t) {
 function questionForm(q) {
   const test = q.testId && store.tests[q.testId]?.name;
   return `<div class="card"><b>${q.id ? 'Edit' : 'Add'} question${test ? ' · ' + esc(test) : ''}</b>
-    <div class="cols" style="margin-top:12px">${picker('f', q.subject, q.chapter)}
+    <div class="cols" style="margin-top:12px">${picker('f', q.subject, q.chapter, !!q.testId)}
     ${q.testId ? '' : `<label>PYQ year ${tab === 'PYQs' ? '' : '(blank if not a PYQ)'}<input id="fyear" type="number" value="${esc(q.year)}"></label>`}</div>
     <label>Question<textarea id="fq" rows="3">${esc(q.q)}</textarea></label>
     <div class="cols">${[0, 1, 2, 3].map(i => `<label>Option ${'ABCD'[i]}<input id="fo${i}" value="${esc(q.options?.[i])}"></label>`).join('')}</div>
@@ -230,14 +231,14 @@ function dupExtras() {
 }
 
 // o.year: 'optional' | 'required' | false (test ke questions mein year nahi hota)
-const bulkForm = o => `<div class="card"><b>Bulk add</b><div class="cols" style="margin-top:12px">${picker('b', o.subject, o.chapter)}${o.year === false ? '' : `<label>PYQ year ${o.year === 'required' ? '' : '(optional)'}<input id="byear" type="number"></label>`}</div>
+const bulkForm = o => `<div class="card"><b>Bulk add</b><div class="cols" style="margin-top:12px">${picker('b', o.subject, o.chapter, o.noChapter)}${o.year === false ? '' : `<label>PYQ year ${o.year === 'required' ? '' : '(optional)'}<input id="byear" type="number"></label>`}</div>
     <label>Paste questions<textarea id="btext" rows="14" placeholder="Q: How many chromosomes does a human gamete have?&#10;A) 46&#10;B) 23&#10;C) 92&#10;D) 22&#10;ANS: B&#10;EXP: Gametes are haploid."></textarea></label>
     <p class="muted" style="margin:0 0 4px">Format: Q: ... then A) B) C) D) ... then ANS: B (optional EXP: ...). A blank line between questions helps but is not required.</p>
     ${btn('Preview', 'bulkPreview', o.testId || '')}${btn('Upload valid questions', 'bulk', o.testId || '', 'main')}${o.cancel ? btn('Cancel', 'cancel') : ''}<div id="bprev"></div></div>`;
 
 const views = {
   Reports: () => reports.map(r => `<div class="card"><span class="pill ${r.status === 'fixed' ? 'fixed' : ''}">${r.status === 'fixed' ? 'Fixed' : 'Open'}</span><br><b>${esc(r.questionText)}</b>
-    <div class="muted">${esc(r.reason)}${r.note ? ' · ' + esc(r.note) : ''}</div>${btn('Edit question', 'edit', r.questionId)}${r.status === 'fixed' ? '' : btn('Mark fixed', 'fix', r.id)}${btn('Delete', 'delReport', r.id, 'del')}</div>`).join('') || '<div class="card muted">No reports.</div>',
+    <div class="muted">${esc(r.reason)}${r.note ? ' · ' + esc(r.note) : ''}</div>${btn('Edit question', 'edit', r.questionId)}${r.status === 'fixed' ? '' : btn('Mark fixed', 'fix', r.id)}${btn('Delete question', 'delReport', r.id, 'del')}</div>`).join('') || '<div class="card muted">No reports.</div>',
   Questions: browser,
   'Bulk add': () => bulkForm({ year: 'optional' }),
   Notes: browser,
@@ -274,19 +275,19 @@ const actions = {
   },
   async saveQ(id) {
     const base = editing || {}, year = $('#fyear');
-    const q = { ...base, id: id || newId('questions'), subject: val('fsubject'), chapter: val('fchapter'), q: val('fq'), options: [0, 1, 2, 3].map(i => val('fo' + i)), answer: val('fanswer') === '' ? null : +val('fanswer'), explanation: val('fexp'), year: year ? +year.value || null : null, seq: base.seq ?? (id ? 0 : Date.now() * 1000) };
-    if (!q.chapter || !q.q || q.options.some(o => !o) || q.answer === null) return toast('Chapter, question, 4 options and answer are required');
+    const q = { ...base, id: id || newId('questions'), subject: val('fsubject'), chapter: base.testId ? '' : val('fchapter'), q: val('fq'), options: [0, 1, 2, 3].map(i => val('fo' + i)), answer: val('fanswer') === '' ? null : +val('fanswer'), explanation: val('fexp'), year: year ? +year.value || null : null, seq: base.seq ?? (id ? 0 : Date.now() * 1000) };
+    if ((!q.chapter && !q.testId) || !q.q || q.options.some(o => !o) || q.answer === null) return toast(q.testId ? 'Question, 4 options and answer are required' : 'Chapter, question, 4 options and answer are required');
     if (tab === 'PYQs' && !q.testId && !q.year) return toast('Enter the PYQ year');
     await write('questions', [q]); editing = null;
-    if (tab !== 'Reports') { nav.subject = q.subject; nav.chapter = q.chapter; nav.mode = null; nav.search = ''; }
+    if (tab !== 'Reports') { nav.subject = q.subject; nav.chapter = q.chapter || null; nav.mode = null; nav.search = ''; }
     render(); toast('Saved');
   },
   async delQ(id) { if (await ask('Delete this question?')) { await write('questions', [{ id, deleted: true }]); render(); } },
   bulkPreview(testId) { $('#bprev').innerHTML = reportHtml(analyse($('#btext').value, testId || '')); },
   async bulk(testId) {
-    const chapter = val('bchapter'), subject = val('bsubject');
+    const subject = val('bsubject'), chapter = testId ? '' : val('bchapter');
     const yearEl = $('#byear'), year = yearEl ? +yearEl.value || null : null;
-    if (!chapter) return toast('Select a chapter');
+    if (!chapter && !testId) return toast('Select a chapter');
     if (tab === 'PYQs' && !year) return toast('Enter the PYQ year');
     const r = analyse($('#btext').value, testId || '');
     if (!r.total) return $('#bprev').innerHTML = reportHtml(r);
@@ -296,7 +297,7 @@ const actions = {
     if (r.invalid.length || tab === 'Bulk add') {
       $('#btext').value = r.invalid.map(q => q.raw.join('\n')).join('\n\n');
       $('#bprev').innerHTML = reportHtml(r, true);
-    } else { nav.mode = null; nav.subject = subject; nav.chapter = chapter; nav.search = ''; nav.limit = 50; render(); scrollTo(0, 0); }
+    } else { nav.mode = null; nav.subject = subject; nav.chapter = chapter || null; nav.search = ''; nav.limit = 50; render(); scrollTo(0, 0); }
   },
   async dedupe() {
     const extra = dupExtras();
@@ -338,10 +339,14 @@ const actions = {
     if (!DEMO) await fb.f.updateDoc(fb.f.doc(fb.db, 'reports', id), { status: 'fixed' });
     reports.find(r => r.id === id).status = 'fixed'; render();
   },
+  // Report par Delete = question app aur database dono se hat jata hai (students ke phone se bhi), us question ke saare reports bhi
   async delReport(id) {
-    if (!await ask('Delete this report?')) return;
-    if (!DEMO) await fb.f.deleteDoc(fb.f.doc(fb.db, 'reports', id));
-    reports = reports.filter(r => r.id !== id); render();
+    const r = reports.find(x => x.id === id), qid = r?.questionId, gone = !qid || !store.questions[qid];
+    if (!await ask(gone ? 'This question is already deleted. Remove this report?' : 'Delete this question from the app and the database? Its reports will be removed too.')) return;
+    if (!gone) await write('questions', [{ id: qid, deleted: true }]);
+    const mine = reports.filter(x => x.id === id || (qid && x.questionId === qid));
+    if (!DEMO) for (const x of mine) await fb.f.deleteDoc(fb.f.doc(fb.db, 'reports', x.id));
+    reports = reports.filter(x => !mine.includes(x)); render(); toast(gone ? 'Report removed' : 'Question deleted');
   },
   async logout() { await fb.a.signOut(fb.auth); location.reload(); }
 };
