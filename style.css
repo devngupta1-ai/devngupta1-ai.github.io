@@ -96,3 +96,19 @@ span.tag+h1{margin-top:0}
 .card,.opt,.menu{background:color-mix(in srgb,var(--card) 72%,transparent)}
 .opt.sel{background:color-mix(in srgb,#0a2230 80%,transparent)}.opt.ok{background:color-mix(in srgb,#0b2a21 80%,transparent)}.opt.no{background:color-mix(in srgb,#2a0d11 80%,transparent)}
 .sheet .card,.sheet .opt{background:var(--card)}
+
+/* One-liner Notes card (home) */
+.tile.onel{height:auto;min-height:70px;flex-direction:row;justify-content:flex-start;align-items:center;gap:11px}
+.tile.onel i{width:38px;height:38px;flex:none;border-radius:10px;background:#232323;display:grid;place-items:center;font-size:20px}
+.tile.onel div{display:flex;flex-direction:column;gap:2px;min-width:0}.tile.onel .muted{font-size:11.5px;line-height:1.3}
+/* Practice sets page */
+.set{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;margin-bottom:9px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--card) 72%,transparent)}
+.set:active{border-color:var(--c)}
+.sinfo{flex:1;min-width:0}.sinfo b{display:block;font-size:19px;margin:7px 0 9px}
+.spill{display:inline-block;font-size:10.5px;padding:2px 9px;border-radius:12px;background:#ffffff14;color:var(--muted);font-weight:600}
+.sfoot{display:flex;justify-content:space-between;gap:8px;font-size:11.5px}.go{color:var(--c);font-weight:600;white-space:nowrap}
+.ring{position:relative;width:62px;height:62px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p) * 1%),#222 0)}
+.ring::before{content:'';position:absolute;inset:6px;border-radius:50%;background:#0b0b0b}
+.ring b{position:relative;font-size:14px}
+.ring em{position:absolute;bottom:-7px;font-style:normal;font-size:8.5px;font-weight:700;padding:1px 8px;border-radius:9px;background:#d8dde8;color:#222}
+.ring.done em{background:var(--c);color:#06120e}

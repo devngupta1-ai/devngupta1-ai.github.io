@@ -8,7 +8,7 @@ const save = (k, v) => { try { localStorage.setItem('nc_' + k, JSON.stringify(v)
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('nc_' + k)) ?? d; } catch { return d; } };
 
 let store = { questions: {}, notes: {}, tests: {}, tricks: {} };
-let saved = load('saved', []), history_ = load('history', []), name = load('name', 'NEET Aspirant');
+let saved = load('saved', []), history_ = load('history', []), name = load('name', 'NEET Aspirant'), setProg = load('sets', {});
 let page = { name: 'home' }, quiz = null, tick, subject = 'Biology';
 const SECTIONS = ['practice', 'notes', 'tricks', 'pyqs'];
 
@@ -83,10 +83,19 @@ const screens = {
     <div class="grid">${Object.entries(SUBJECTS).map(([s, v], i) => `<button class="tile ${v.cls} ${i ? '' : 'wide'}" data-act="subject" data-id="${s}"><i>${v.icon}</i><b>${s}</b></button>`).join('')}</div>
     <h2>Study Dashboard</h2>
     <div class="grid">${[['tests', '🧩', 'Mock Test'], ['pyqs', '📚', 'PYQs'], ['saved', '🔖', `Saved MCQs (${savedList().length})`], ['tricks', '💡', 'Tricks', 'pur']]
-      .map(([id, i, t, c = '']) => `<button class="tile dash ${c}" data-act="open" data-id="${id}"><i>${i}</i><b>${t}</b></button>`).join('')}</div>`,
+      .map(([id, i, t, c = '']) => `<button class="tile dash ${c}" data-act="open" data-id="${id}"><i>${i}</i><b>${t}</b></button>`).join('')}</div>
+    <div class="grid" style="margin-top:8px"><button class="tile onel wide phy" data-act="open" data-id="notes"><i>⚡</i><div><b>One-liner Notes</b><span class="muted">Crisp NCERT lines, formulas and exceptions.<br>Quick chapter-wise revision, anytime.</span></div></button></div>`,
 
   practice: () => chapterScreen('<h1>Practice</h1>', 'MCQs'),
-  notes: () => chapterScreen('<h1>Notes</h1>', 'notes'),
+  notes: () => chapterScreen(head('One-liner Notes'), 'notes'),
+  sets: () => {
+    const sub = page.subject || subject, ch = page.chapter, cls = SUBJECTS[sub].cls, sets = setsOf(sub, ch);
+    return `${head(esc(ch))}<div class="muted" style="margin:-4px 0 10px">${sets.reduce((n, x) => n + x.length, 0)} questions · ${sets.length} ${sets.length === 1 ? 'set' : 'sets'}</div>`
+      + (sets.map((qs, i) => {
+        const p = setProg[setKey(sub, ch, i + 1)], pct = p ? Math.round(p.correct / p.total * 100) : 0;
+        return `<button class="set ${cls}" data-act="set" data-id="${i + 1}"><div class="sinfo"><span class="spill">${qs.length} Questions</span><b>Set ${i + 1}</b><div class="sfoot"><span class="muted">${p ? `${p.correct}/${p.total} correct` : 'Not Attempted'}</span><span class="go">${p ? 'Practice Again' : 'Practice Now'} ›</span></div></div><div class="ring ${p ? 'done' : ''}" style="--p:${pct}"><b>${pct}%</b><em>${p ? 'DONE' : 'NEW'}</em></div></button>`;
+      }).join('') || none('Content for this chapter is coming soon'));
+  },
   tricks: () => chapterScreen(head('Tricks'), 'tricks'),
   pyqs: () => chapterScreen(head('PYQs'), 'PYQs'),
   note: () => reader('notes', 'No notes for this chapter yet.'),
@@ -212,8 +221,8 @@ function render() {
     drawTimer();
   } else if (page.name === 'result') bar.innerHTML = '';
   else {
-    const tab = { practice: 'practice', notes: 'notes', note: 'notes', analytics: 'analytics', profile: 'profile', privacy: 'profile', help: 'profile', about: 'profile' }[page.name] || 'home';
-    bar.innerHTML = ad + '<nav>' + [['home', '🏠', 'Home'], ['practice', '📖', 'Practice'], ['notes', '📝', 'Notes'], ['analytics', '📊', 'Analytics'], ['profile', '👤', 'Profile']]
+    const tab = { practice: 'practice', sets: 'practice', analytics: 'analytics', profile: 'profile', privacy: 'profile', help: 'profile', about: 'profile' }[page.name] || 'home';
+    bar.innerHTML = ad + '<nav>' + [['home', '🏠', 'Home'], ['practice', '📖', 'Practice'], ['analytics', '📊', 'Analytics'], ['profile', '👤', 'Profile']]
       .map(([id, i, t]) => `<button class="${id === tab ? 'on' : ''}" data-act="tab" data-id="${id}"><i>${i}</i>${t}</button>`).join('') + '</nav>';
   }
 }
@@ -300,7 +309,10 @@ function finish() {
   });
   r.score = r.correct * 4 - r.wrong;
   quiz.result = r;
-  if (r.correct + r.wrong) { history_ = [...history_, { day: day(), title: quiz.title, ...r, subjects }].slice(-500); save('history', history_); }
+  if (r.correct + r.wrong) {
+    history_ = [...history_, { day: day(), title: quiz.title, ...r, subjects }].slice(-500); save('history', history_);
+    if (quiz.setKey) { setProg[quiz.setKey] = { correct: r.correct, total: quiz.list.length }; save('sets', setProg); }
+  }
   go({ name: 'result' }, true);
 }
 
@@ -310,10 +322,24 @@ actions.chapter = id => {
   const list = itemsFor(kind, sub, id);
   if (!list.length) return toast('Content for this chapter is coming soon');
   if (sec === 'notes' || sec === 'tricks') return go({ name: sec.slice(0, -1), subject: sub, chapter: id });
+  if (sec === 'practice') return go({ name: 'sets', subject: sub, chapter: id });
   openSheet(`<div class="muted">CHAPTER</div><h3>${esc(id)}</h3><div class="muted">${list.length} questions available</div>
     <p style="margin-top:10px">Questions: <span class="big" id="count">${list.length}</span> <span class="muted">/ ${list.length}</span></p>
     <input type="range" id="range" min="1" max="${list.length}" value="${list.length}"><button class="btn" data-act="startChapter" data-id="${esc(id)}">⚡ Start Quiz · <span id="count2">${list.length}</span> Questions</button>`);
   $('#range').oninput = e => $('#count').textContent = $('#count2').textContent = e.target.value;
+};
+/* ---------- Practice sets: har chapter ke questions automatic 20-20 ke sets mein ---------- */
+const SET_SIZE = 20;
+const setKey = (sub, ch, n) => `${sub}|${ch}|${n}`;
+function setsOf(sub, ch) {
+  const list = itemsFor('MCQs', sub, ch).sort((a, b) => (a.seq || 0) - (b.seq || 0) || String(a.id).localeCompare(String(b.id)));
+  return Array.from({ length: Math.ceil(list.length / SET_SIZE) }, (_, i) => list.slice(i * SET_SIZE, (i + 1) * SET_SIZE));
+}
+actions.set = n => {
+  const sub = page.subject || subject, ch = page.chapter, qs = setsOf(sub, ch)[n - 1];
+  if (!qs) return;
+  start(`${ch} · Set ${n}`, qs);
+  quiz.setKey = setKey(sub, ch, n);
 };
 actions.startChapter = id => {
   const pyq = page.name === 'pyqs';
@@ -368,8 +394,8 @@ actions.editName = () => openSheet(`<h3>Your name</h3><input type="text" id="pna
 actions.saveName = () => { name = $('#pname').value.trim() || 'NEET Aspirant'; save('name', name); closeSheet(); render(); };
 actions.reset = async () => {
   if (!await ask('Delete your streak, history, saved questions and name?')) return;
-  try { ['saved', 'history', 'notes', 'name'].forEach(k => localStorage.removeItem('nc_' + k)); } catch {}
-  saved = []; history_ = []; name = 'NEET Aspirant';
+  try { ['saved', 'history', 'notes', 'name', 'sets'].forEach(k => localStorage.removeItem('nc_' + k)); } catch {}
+  saved = []; history_ = []; setProg = {}; name = 'NEET Aspirant';
   go({ name: 'home' });
 };
 
@@ -470,7 +496,7 @@ const sceneFor = () => {
   const n = page.name;
   if (n === 'home' || n === 'quiz') return n;
   if (n === 'tricks' || n === 'trick' || n === 'tests') return 'gold';
-  if (['practice', 'notes', 'note', 'pyqs'].includes(n)) return { Biology: 'dna', Physics: 'wave', Chemistry: 'rings' }[page.subject || subject] || '';
+  if (['practice', 'sets', 'notes', 'note', 'pyqs'].includes(n)) return { Biology: 'dna', Physics: 'wave', Chemistry: 'rings' }[page.subject || subject] || '';
   return '';
 };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
